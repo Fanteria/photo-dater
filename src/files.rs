@@ -49,14 +49,19 @@ impl Files {
     pub fn read(path: impl AsRef<Path>) -> Result<Self> {
         /// Recursive helper function to read files from a directory.
         fn read_dir(path: impl AsRef<Path>) -> Result<Vec<File>> {
-            fs::read_dir(path.as_ref())?;
             Ok(fs::read_dir(path.as_ref())?
                 .collect::<io::Result<Vec<_>>>()?
                 .into_iter()
                 .map(|e| e.path())
                 .map(|p| -> Result<Vec<File>> {
                     if p.is_file() {
-                        Ok(File::read(p)?.map(|f| vec![f]).unwrap_or_default())
+                        match File::read(p.clone())? {
+                            Some(f) => Ok(vec![f]),
+                            None => {
+                                eprintln!("warning: skipping {p:?} — no EXIF DateTimeOriginal");
+                                Ok(vec![])
+                            }
+                        }
                     } else if p.is_dir() {
                         read_dir(p)
                     } else {
