@@ -124,7 +124,9 @@ where
         Commands::Status => match directory.name_status() {
             Ok(directory::NameStatus::Valid) => writeln!(std, "Date is valid")?,
             Ok(directory::NameStatus::Invalid) => writeln!(std, "Date is set but is invalid")?,
-            Ok(directory::NameStatus::SuperSet) => writeln!(std, "Directory name covers more days than the photos in it")?,
+            Ok(directory::NameStatus::SuperSet) => {
+                writeln!(std, "Directory name covers more days than the photos in it")?
+            }
             Ok(directory::NameStatus::None) => writeln!(std, "Date is not set")?,
             Err(e) => writeln!(std, "Failed to get status '{e}'")?,
         },
