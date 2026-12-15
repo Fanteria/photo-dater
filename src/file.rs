@@ -20,7 +20,8 @@ pub struct File {
 
 impl File {
     /// This method attempts to parse EXIF metadata from the provided reader
-    /// and extract the DateTimeOriginal field.
+    /// and extract the DateTimeOriginal field. If DateTimeOriginal is present but
+    /// zeroed (`0000:00:00 00:00:00`), the IFD0 DateTime field is used instead.
     ///
     /// # Arguments
     ///
@@ -45,17 +46,22 @@ impl File {
             .read_from_container(&mut bufreader)
             .ok()
             .and_then(|exif| {
-                exif.fields()
-                    .find(|f| f.tag == exif::Tag::DateTimeOriginal)
-                    .map(|f| {
-                        let date_str = f.display_value().with_unit(&exif).to_string();
-                        let created = NaiveDateTime::parse_from_str(&date_str, "%Y-%m-%d %H:%M:%S")
-                            .or_else(|_| {
-                                NaiveDateTime::parse_from_str(&date_str, "%Y:%m:%d %H:%M:%S")
-                            })
-                            .context(format!("Failed to parse date: {date_str}"))?;
-                        Ok(created)
-                    })
+                let field = |tag| exif.get_field(tag, exif::In::PRIMARY);
+                let f = field(exif::Tag::DateTimeOriginal)?;
+                // Some cameras (Nikon E4800) write a zeroed DateTimeOriginal, then the unedited IFD0 DateTime is the capture time.
+                let f = if f.display_value().to_string().starts_with("0000") {
+                    field(exif::Tag::DateTime)?
+                } else {
+                    f
+                };
+                Some(f).map(|f| {
+                    let date_str = f.display_value().with_unit(&exif).to_string();
+                    let date_str = date_str.trim_matches('"');
+                    let created = NaiveDateTime::parse_from_str(date_str, "%Y-%m-%d %H:%M:%S")
+                        .or_else(|_| NaiveDateTime::parse_from_str(date_str, "%Y:%m:%d %H:%M:%S"))
+                        .context(format!("Failed to parse date: {date_str}"))?;
+                    Ok(created)
+                })
             })
             .transpose()
     }
