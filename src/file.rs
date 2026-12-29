@@ -211,6 +211,40 @@ mod tests {
     }
 
     #[test]
+    fn read_time_uses_ifd0_only_for_zeroed_original() {
+        use exif::{experimental::Writer, Field, In, Tag, Value};
+        use std::io::Cursor;
+
+        let field = |tag, date: &[u8]| Field {
+            tag,
+            ifd_num: In::PRIMARY,
+            value: Value::Ascii(vec![date.to_vec()]),
+        };
+        let read = |fields: &[&Field]| {
+            let mut writer = Writer::new();
+            for field in fields {
+                writer.push_field(field);
+            }
+            let mut data = Cursor::new(Vec::new());
+            writer.write(&mut data, false).unwrap();
+            data.set_position(0);
+            File::read_time(data).unwrap()
+        };
+
+        let original = field(Tag::DateTimeOriginal, b"2004:10:29 17:16:15");
+        let zeroed = field(Tag::DateTimeOriginal, b"0000:00:00 00:00:00");
+        let ifd0 = field(Tag::DateTime, b"2005:02:03 04:05:06");
+
+        assert_eq!(
+            read(&[&original, &ifd0]),
+            Some(datetime(2004, 10, 29, 17, 16, 15))
+        );
+        assert_eq!(read(&[&zeroed, &ifd0]), Some(datetime(2005, 2, 3, 4, 5, 6)));
+        assert_eq!(read(&[&ifd0]), None);
+        assert_eq!(read(&[&zeroed]), None);
+    }
+
+    #[test]
     fn cmp_by_path() {
         let created = datetime(2025, 5, 1, 10, 11, 12);
         let mut first_file = File {
